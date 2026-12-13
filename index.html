@@ -351,7 +351,11 @@ let player = null, sdkDevice = null, mode = null, connectDevice = null;
 let vol = store.get('vol', 70) / 100;
 let lastState = null; const stateWaiters = [];
 
+const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const withTimeout = (p, ms, msg) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(msg || 'Timed out')), ms))]);
 function loadSDK(){
+  // Spotify's Web Playback SDK does not support mobile browsers: use Spotify Connect (the Spotify app) instead.
+  if (IS_MOBILE) return Promise.resolve(false);
   return new Promise((resolve) => {
     let done = false; const finish = ok => { if (!done){ done = true; resolve(ok); } };
     window.onSpotifyWebPlaybackSDKReady = () => {
@@ -385,26 +389,33 @@ const Audio = {
     this.stop(); this.uri = uri; this.start = start; this.ready = null;
     if (mode !== 'sdk') return; // connect mode starts fresh each play
     // prime the SDK silently so the first snippet starts instantly
-    this.ready = (async () => {
+    this.ready = withTimeout((async () => {
       await player.setVolume(0.0001);
       await api(`/me/player/play?device_id=${sdkDevice}`, { method:'PUT', body:JSON.stringify({ uris:[uri], position_ms:start }) });
       await waitState(s => !s.paused && s.track_window?.current_track?.uri === uri, 5000);
       await player.pause(); await player.seek(start); await player.setVolume(vol);
-    })().catch(e => { $('gameErr').textContent = e.message; });
+    })(), 8000, 'Browser player did not respond').catch(e => { console.warn(e); });
   },
   async play(ms, onStart, onEnd){
     this.stop(); const my = ++this.token;
     try{
       if (mode === 'sdk'){
         await this.ready;
-        await player.seek(this.start); await player.setVolume(vol);
-        await player.resume();
-        await waitState(s => !s.paused, 1500);
+        await withTimeout((async () => { await player.seek(this.start); await player.setVolume(vol); await player.resume(); })(), 3000, 'Browser player did not respond');
+        const s = await waitState(s => !s.paused, 2500);
+        if (!s) throw new Error('nosdk');
       } else {
-        await api(`/me/player/play?device_id=${connectDevice}`, { method:'PUT', body:JSON.stringify({ uris:[this.uri], position_ms:this.start }) });
+        if (!connectDevice) throw new Error('Pick a playback device first (Settings › Playback).');
+        await withTimeout(api(`/me/player/play?device_id=${connectDevice}`, { method:'PUT', body:JSON.stringify({ uris:[this.uri], position_ms:this.start }) }), 8000, 'Spotify took too long to respond — try again.');
       }
-    }catch(e){ $('gameErr').textContent = e.status === 404 ? 'Playback device went away — pick it again in Settings.' : e.message; onEnd?.(); return; }
-    if (my !== this.token) return;
+    }catch(e){
+      if (my !== this.token) return;
+      if (e.message === 'nosdk'){ mode = null; $('gameErr').textContent = "This browser can't play Spotify — pick the Spotify app instead."; pickDevice(); }
+      else $('gameErr').textContent = e.status === 404 ? 'Spotify app not reachable. Open Spotify on your phone, play anything for a second, then pick it again.' : e.message;
+      onEnd?.(); return;
+    }
+    if (my !== this.token){ this.playing = true; this.stop(); onEnd?.(); return; } // cancelled while starting: make sure it's silenced
+    $('gameErr').textContent = '';
     this.playing = true; onStart?.();
     if (ms == null) return; // free play (reveal)
     this.timer = setTimeout(() => { this.stop(); onEnd?.(); }, ms);
@@ -430,7 +441,8 @@ async function pickDevice(){
 }
 $('devList').addEventListener('click', e => {
   const b = e.target.closest('[data-dev]'); if (!b) return;
-  if (b.dataset.dev === '__sdk'){ mode = 'sdk'; } else { mode = 'connect'; connectDevice = b.dataset.dev; }
+  if (b.dataset.dev === '__sdk'){ mode = 'sdk'; } else { mode = 'connect'; connectDevice = b.dataset.dev; store.set('dev', { id:connectDevice, name:b.textContent.trim() }); }
+  $('gameErr').textContent = '';
   $('pbInfo').textContent = mode === 'sdk' ? 'This browser' : b.textContent.trim();
   $('mdDevices').classList.add('hide');
   if (game.answer && !game.over) Audio.load(game.answer.uri, game.start);
@@ -538,7 +550,7 @@ function render(){
   if (game.over) renderResult();
   updatePlayBtn();
 }
-function updatePlayBtn(){ $('bPlay').disabled = !mode; if (!mode) $('gameErr').textContent ||= 'No playback device yet — open Settings › Playback.'; }
+function updatePlayBtn(){ if (!mode) $('gameErr').textContent ||= 'No playback device yet — tap Play to pick one.'; }
 
 let raf = 0;
 function animate(ms){
@@ -560,12 +572,17 @@ function resetFill(){ cancelAnimationFrame(raf); STAGES.forEach((_, i) => { cons
 
 const PLAY_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>';
 const STOP_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
+let busy = false;
+const LOAD_ICON = '<div class="spinner" style="margin:0;width:30px;height:30px"></div>';
 $('bPlay').onclick = () => {
-  if (Audio.playing){ Audio.stop(); resetFill(); $('bPlay').innerHTML = PLAY_ICON; return; }
+  if (Audio.playing || busy){ busy = false; Audio.stop(); resetFill(); $('bPlay').innerHTML = PLAY_ICON; return; }
+  if (!mode){ pickDevice(); return; }
   try{ player?.activateElement?.(); }catch{}
   const ms = STAGES[game.stage];
-  $('bPlay').innerHTML = STOP_ICON;
-  Audio.play(ms, () => animate(ms), () => { $('bPlay').innerHTML = PLAY_ICON; setTimeout(resetFill, 350); });
+  busy = true; $('bPlay').innerHTML = LOAD_ICON;
+  Audio.play(ms,
+    () => { busy = false; $('bPlay').innerHTML = STOP_ICON; animate(ms); },
+    () => { busy = false; $('bPlay').innerHTML = PLAY_ICON; setTimeout(resetFill, 350); });
 };
 
 function advance(row){
@@ -609,8 +626,9 @@ $('bListen').onclick = async () => {
   if (Audio.playing){ Audio.stop(); $('bListen').textContent = '▶ Listen'; return; }
   try{ player?.activateElement?.(); }catch{}
   if (mode === 'sdk' && !Audio.ready) Audio.load(game.answer.uri, game.start);
+  if (!mode){ pickDevice(); return; }
   $('bListen').textContent = '■ Stop';
-  Audio.play(null);
+  Audio.play(null, null, () => { $('bListen').textContent = '▶ Listen'; });
 };
 $('bNext').onclick = newRound;
 $('bShare').onclick = async () => {
@@ -687,7 +705,11 @@ setStartUI();
     $('bStats').classList.remove('hide'); $('bSettings').classList.remove('hide');
     loadSDK().then(ok => {
       if (ok){ mode = 'sdk'; $('pbInfo').textContent = 'This browser'; }
-      else { $('pbInfo').textContent = 'Not set'; if (!mode) pickDevice(); }
+      else {
+        const d = store.get('dev', null);
+        if (d){ mode = 'connect'; connectDevice = d.id; $('pbInfo').textContent = d.name; }
+        else { $('pbInfo').textContent = 'Not set'; pickDevice(); }
+      }
       if (game.answer && !game.over) Audio.load(game.answer.uri, game.start);
       if (mode) $('gameErr').textContent = '';
       updatePlayBtn();
