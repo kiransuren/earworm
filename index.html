@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Earworm — name the song from your playlist</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#0e0b16;--panel:#191426;--line:#2c2540;--ink:#f3eefc;--mute:#9a90b3;--acc:#ff4d8d;--acc2:#7c5cff;--ok:#2fd27a;--half:#f5c542;--bad:#ff5a5a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(1200px 600px at 50% -200px,#2a1846 0%,var(--bg) 60%) fixed;color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.brand{font-family:"Space Grotesk",Inter,sans-serif;margin:0}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+input{font:inherit;font-size:16px;color:var(--ink)}
+a{color:var(--acc)}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* layout */
+.app{max-width:560px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;padding:0 16px env(safe-area-inset-bottom)}
+header{display:flex;align-items:center;gap:8px;padding:14px 0;border-bottom:1px solid var(--line)}
+.brand{font-size:22px;font-weight:700;letter-spacing:-.02em;flex:1;display:flex;align-items:center;gap:8px}
+.brand i{display:inline-block;width:22px;height:22px;border-radius:50%;background:conic-gradient(var(--acc),var(--acc2),var(--acc))}
+.icon{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;color:var(--mute)}
+.icon:hover{background:var(--panel);color:var(--ink)}
+.icon svg{width:22px;height:22px}
+main{flex:1;padding:18px 0 28px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:999px;font-weight:600}
+.btn.pri{background:var(--acc);color:#1a0010}
+.btn.pri:hover{filter:brightness(1.08)}
+.btn.sec{background:var(--panel);border:1px solid var(--line)}
+.btn.spot{background:#1ed760;color:#06260f}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px}
+.muted{color:var(--mute)}
+.small{font-size:13px}
+.err{color:var(--bad);font-size:14px;margin-top:10px}
+code{background:#0003;padding:2px 6px;border-radius:6px;font-size:13px;overflow-wrap:anywhere}
+
+/* hero / setup */
+.hero{text-align:center;padding:24px 0 8px}
+.hero h1{font-size:clamp(32px,8vw,46px);line-height:1.05;letter-spacing:-.03em}
+.hero p{color:var(--mute);margin:12px auto 22px;max-width:38ch}
+.field{display:flex;gap:8px;margin-top:10px}
+.field input{flex:1;background:#0006;border:1px solid var(--line);border-radius:12px;padding:11px 14px}
+ol.steps{padding-left:20px;margin:10px 0 0;color:var(--mute);font-size:14px}
+ol.steps li{margin:6px 0}
+
+/* playlist picker */
+.pl-head{display:flex;align-items:end;justify-content:space-between;gap:12px;margin-bottom:12px}
+.pl-head h2{font-size:24px}
+.pl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.pl{text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px;transition:transform .12s,border-color .12s}
+.pl:hover{transform:translateY(-2px);border-color:var(--acc2)}
+.pl .art{aspect-ratio:1;border-radius:10px;background:linear-gradient(135deg,var(--acc2),var(--acc));overflow:hidden;display:grid;place-items:center;font-size:34px}
+.pl img{width:100%;height:100%;object-fit:cover;display:block}
+.pl b{display:block;margin-top:8px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl span{font-size:12px;color:var(--mute)}
+
+/* game */
+.gbar{display:flex;align-items:center;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+.seg{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:3px}
+.seg button{padding:6px 14px;border-radius:999px;font-size:14px;font-weight:600;color:var(--mute);min-height:34px}
+.seg button.on{background:var(--ink);color:var(--bg)}
+.chip{display:inline-flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:4px 12px 4px 4px;font-size:13px;max-width:100%;min-height:36px}
+.chip img,.chip .dot{width:28px;height:28px;border-radius:50%;object-fit:cover;background:var(--acc2);flex:none}
+.chip b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.guesses{display:grid;gap:8px;margin-bottom:18px}
+.row{height:46px;border-radius:12px;border:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:0 14px;font-size:14px;background:#0003}
+.row .t{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .tag{font-size:12px;color:var(--mute);flex:none}
+.row.cur{border-color:var(--acc2);box-shadow:0 0 0 1px var(--acc2) inset}
+.row.skip{color:var(--mute)}
+.row.wrong{border-color:#ff5a5a66;background:#ff5a5a14}
+.row.half{border-color:#f5c54288;background:#f5c54214}
+.row.ok{border-color:var(--ok);background:#2fd27a1f}
+.row .mk{width:10px;height:10px;border-radius:3px;flex:none;background:var(--line)}
+.row.wrong .mk{background:var(--bad)}.row.half .mk{background:var(--half)}.row.ok .mk{background:var(--ok)}.row.skip .mk{background:#555}
+
+.meter{display:flex;gap:4px;height:10px;margin:4px 0 6px}
+.meter div{flex:1;background:var(--line);border-radius:3px;overflow:hidden;position:relative}
+.meter div.open{background:#3b3355}
+.meter i{position:absolute;inset:0 auto 0 0;width:0;background:linear-gradient(90deg,var(--acc2),var(--acc))}
+.mlabels{display:flex;gap:4px;font-size:11px;color:var(--mute);margin-bottom:18px}
+.mlabels span{flex:1;text-align:center}
+.mlabels span.on{color:var(--ink);font-weight:600}
+
+.controls{display:flex;align-items:center;justify-content:center;gap:16px;margin-bottom:18px}
+.play{width:76px;height:76px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;box-shadow:0 8px 30px #ff4d8d44;transition:transform .1s}
+.play:active{transform:scale(.95)}
+.play svg{width:32px;height:32px}
+.play[disabled]{opacity:.4}
+.ctime{width:90px;text-align:center;font-family:"Space Grotesk";font-size:20px;font-weight:700}
+
+.guessbox{position:relative}
+.guessbox input{width:100%;background:#0006;border:1px solid var(--line);border-radius:14px;padding:13px 16px 13px 42px}
+.guessbox svg{position:absolute;left:14px;top:14px;width:18px;height:18px;color:var(--mute)}
+.sugs{position:absolute;bottom:calc(100% + 6px);left:0;right:0;background:#1f1930;border:1px solid var(--line);border-radius:14px;overflow:hidden;z-index:5;box-shadow:0 -10px 40px #0008;max-height:320px;overflow-y:auto}
+.sug{display:flex;gap:10px;align-items:center;width:100%;text-align:left;padding:9px 12px;min-height:44px}
+.sug img{width:36px;height:36px;border-radius:6px;object-fit:cover;flex:none;background:var(--line)}
+.sug.hl,.sug:hover{background:#ffffff12}
+.sug div{overflow:hidden}
+.sug b{display:block;font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sug span{font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.actions{display:flex;gap:10px;margin-top:12px}
+.actions .btn{flex:1}
+
+/* result */
+.result{text-align:center}
+.result .cover{width:min(240px,70vw);aspect-ratio:1;border-radius:16px;margin:4px auto 16px;overflow:hidden;box-shadow:0 20px 60px #0009;background:var(--panel)}
+.result .cover img{width:100%;height:100%;object-fit:cover;display:block}
+.result h2{font-size:28px;line-height:1.1;letter-spacing:-.02em}
+.result .art-name{color:var(--mute);margin:6px 0 14px}
+.verdict{font-family:"Space Grotesk";font-weight:700;font-size:15px;margin-bottom:10px}
+.verdict.win{color:var(--ok)}.verdict.lose{color:var(--bad)}
+.squares{font-size:22px;letter-spacing:4px;margin:6px 0 16px}
+.result .actions{flex-wrap:wrap}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-weight:600;font-size:14px;z-index:50}
+
+/* modal */
+.modal{position:fixed;inset:0;background:#000a;display:grid;place-items:center;padding:16px;z-index:40}
+.modal .card{width:min(440px,100%);max-height:90vh;overflow:auto}
+.modal h3{font-size:20px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center;margin-bottom:16px}
+.stats b{display:block;font-family:"Space Grotesk";font-size:28px}
+.stats span{font-size:12px;color:var(--mute)}
+.dist{display:grid;gap:5px}
+.dist div{display:flex;gap:8px;align-items:center;font-size:13px}
+.dist i{display:block;background:var(--acc2);height:22px;border-radius:4px;min-width:22px;text-align:right;padding-right:6px;font-style:normal;color:#fff;line-height:22px;font-size:12px}
+.opt{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.opt:last-child{border:0}
+.opt input[type=range]{width:140px}
+.spinner{width:28px;height:28px;border:3px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:spin .8s linear infinite;margin:40px auto 12px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.center{text-align:center}
+.devs{display:grid;gap:8px;margin-top:12px}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand"><i></i>Earworm</div>
+    <button class="icon hide" id="bStats" aria-label="Stats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></button>
+    <button class="icon hide" id="bSettings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  </header>
+
+  <main>
+    <!-- setup: client id -->
+    <section id="vSetup" class="hide">
+      <div class="hero">
+        <h1>Name that song in 0.1 seconds.</h1>
+        <p>Connect Spotify, pick one of your playlists, and guess each track from a tiny snippet that grows every time you skip.</p>
+      </div>
+      <div class="card">
+        <b>One-time setup</b>
+        <ol class="steps">
+          <li>Create an app at <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a> and tick <b>Web API</b> and <b>Web Playback SDK</b>.</li>
+          <li>Add this exact Redirect URI:<br><code id="redir"></code></li>
+          <li>Under User Management, add the Spotify email of everyone who will play.</li>
+          <li>Paste the app's Client ID below.</li>
+        </ol>
+        <div class="field"><input id="cid" placeholder="Client ID" autocomplete="off" spellcheck="false"><button class="btn pri" id="bSaveCid">Save</button></div>
+      </div>
+    </section>
+
+    <!-- login -->
+    <section id="vLogin" class="hide">
+      <div class="hero">
+        <h1>Name that song in 0.1 seconds.</h1>
+        <p>Pick any of your Spotify playlists. Every skip or wrong guess lets you hear a little more.</p>
+        <button class="btn spot" id="bLogin"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0a12 12 0 1 0 0 24 12 12 0 0 0 0-24zm5.5 17.3a.75.75 0 0 1-1 .25c-2.85-1.74-6.43-2.13-10.65-1.17a.75.75 0 1 1-.33-1.46c4.62-1.06 8.58-.6 11.74 1.33.36.22.47.69.24 1.05zm1.47-3.26a.94.94 0 0 1-1.29.31c-3.26-2-8.23-2.59-12.09-1.42a.94.94 0 1 1-.54-1.8c4.41-1.34 9.89-.69 13.62 1.6.44.27.58.85.3 1.3zm.13-3.4C15.2 8.33 8.76 8.12 5.03 9.25a1.12 1.12 0 1 1-.65-2.15c4.28-1.3 11.39-1.05 15.88 1.62a1.12 1.12 0 0 1-1.16 1.92z"/></svg>Connect Spotify</button>
+        <p class="small" style="margin-top:14px">Playback needs Spotify Premium.</p>
+        <div class="err" id="loginErr"></div>
+        <p class="small"><button class="muted small" id="bResetCid" style="text-decoration:underline">Change Client ID</button></p>
+      </div>
+    </section>
+
+    <!-- loading -->
+    <section id="vLoading" class="hide center"><div class="spinner"></div><div class="muted" id="loadMsg">Loading…</div></section>
+
+    <!-- playlist picker -->
+    <section id="vPick" class="hide">
+      <div class="pl-head"><div><h2>Pick a playlist</h2><div class="muted small" id="hello"></div></div></div>
+      <div class="field" style="margin-bottom:16px"><input id="plUrl" placeholder="…or paste a Spotify playlist link" autocomplete="off"><button class="btn sec" id="bPlUrl">Go</button></div>
+      <div class="err" id="pickErr"></div>
+      <div class="pl-grid" id="plGrid"></div>
+    </section>
+
+    <!-- game -->
+    <section id="vGame" class="hide">
+      <div class="gbar">
+        <div class="seg" role="tablist"><button id="mDaily" class="on">Daily</button><button id="mInf">Unlimited</button></div>
+        <span style="flex:1"></span>
+        <button class="chip" id="bChange" title="Change playlist"><img id="cImg" alt=""><b id="cName"></b></button>
+      </div>
+
+      <div id="playArea">
+        <div class="guesses" id="rows"></div>
+        <div class="meter" id="meter"></div>
+        <div class="mlabels" id="mlabels"></div>
+        <div class="controls">
+          <div class="ctime" id="tNow">0.0s</div>
+          <button class="play" id="bPlay" aria-label="Play snippet"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg></button>
+          <div class="ctime muted" id="tMax">0.1s</div>
+        </div>
+        <div class="guessbox">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="gIn" placeholder="Know it? Search the playlist" autocomplete="off" spellcheck="false" aria-autocomplete="list">
+          <div class="sugs hide" id="sugs" role="listbox"></div>
+        </div>
+        <div class="actions">
+          <button class="btn sec" id="bSkip">Skip (+0.4s)</button>
+          <button class="btn pri" id="bSubmit" disabled>Submit</button>
+        </div>
+      </div>
+
+      <div id="resArea" class="result hide">
+        <div class="verdict" id="verdict"></div>
+        <div class="cover"><img id="rImg" alt=""></div>
+        <h2 id="rTitle"></h2>
+        <div class="art-name" id="rArtist"></div>
+        <div class="squares" id="rSq"></div>
+        <div class="actions">
+          <button class="btn sec" id="bListen">▶ Listen</button>
+          <button class="btn sec" id="bShare">Share</button>
+          <button class="btn pri" id="bNext">Next song</button>
+        </div>
+        <p class="muted small" id="nextDaily"></p>
+      </div>
+      <div class="err center" id="gameErr"></div>
+    </section>
+  </main>
+</div>
+
+<!-- modals -->
+<div class="modal hide" id="mdStats"><div class="card">
+  <h3>Stats <button class="icon" data-close aria-label="Close">✕</button></h3>
+  <div class="muted small" id="statsMode" style="margin-bottom:10px"></div>
+  <div class="stats" id="statsBox"></div>
+  <div class="dist" id="distBox"></div>
+</div></div>
+
+<div class="modal hide" id="mdSettings"><div class="card">
+  <h3>Settings <button class="icon" data-close aria-label="Close">✕</button></h3>
+  <div class="opt"><div>Snippet starts at<div class="muted small">Random is much harder</div></div>
+    <div class="seg"><button id="sStart0" class="on">Start</button><button id="sStartR">Random</button></div></div>
+  <div class="opt"><div>Volume</div><input type="range" id="sVol" min="0" max="100" value="70"></div>
+  <div class="opt"><div>Playback<div class="muted small" id="pbInfo">—</div></div><button class="btn sec" id="bDevices">Change</button></div>
+  <div class="opt"><div>Account<div class="muted small" id="acct"></div></div><button class="btn sec" id="bLogout">Log out</button></div>
+</div></div>
+
+<div class="modal hide" id="mdDevices"><div class="card">
+  <h3>Play through <button class="icon" data-close aria-label="Close">✕</button></h3>
+  <p class="muted small" id="devMsg">This browser can't play Spotify directly (common on phones). Open the Spotify app on any device, then pick it here. Short snippets will be less precise this way.</p>
+  <div class="devs" id="devList"></div>
+  <div class="actions"><button class="btn sec" id="bDevRefresh">Refresh</button></div>
+</div></div>
+
+<div class="toast hide" id="toast"></div>
+
+<script>
+{
+/* ================= config ================= */
+const CLIENT_ID_DEFAULT = ''; // optional: hard-code your Spotify Client ID here
+const STAGES = [100, 500, 2000, 4000, 8000, 16000]; // ms per attempt
+const SCOPES = 'streaming user-read-email user-read-private playlist-read-private playlist-read-collaborative user-library-read user-read-playback-state user-modify-playback-state';
+const REDIRECT = location.origin + location.pathname;
+const API = 'https://api.spotify.com/v1';
+
+/* ================= helpers ================= */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem('ew_'+k); return v == null ? d : JSON.parse(v); }catch{ return d; } },
+  set(k, v){ try{ localStorage.setItem('ew_'+k, JSON.stringify(v)); }catch{} },
+  del(k){ try{ localStorage.removeItem('ew_'+k); }catch{} }
+};
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const fmt = ms => ms < 1000 ? (ms/1000).toFixed(1)+'s' : (ms/1000).toFixed(ms % 1000 ? 1 : 0)+'s';
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+function hash(str){ let h = 2166136261; for (const c of str){ h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+function toast(msg){ const t = $('toast'); t.textContent = msg; t.classList.remove('hide'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hide'), 2200); }
+const norm = s => String(s||'').toLowerCase()
+  .replace(/\s*[\(\[].*?(feat|ft\.|with|remaster|version|edit|mix|live|mono|stereo|deluxe).*?[\)\]]/g,'')
+  .replace(/\s+-\s+.*(remaster|version|edit|mix|live|mono|stereo).*$/,'')
+  .normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+function show(view){ for (const v of ['vSetup','vLogin','vLoading','vPick','vGame']) $(v).classList.toggle('hide', v !== view); }
+function loading(msg){ $('loadMsg').textContent = msg; show('vLoading'); }
+
+/* ================= auth (PKCE, no backend) ================= */
+let clientId = CLIENT_ID_DEFAULT || store.get('cid', '');
+let tok = store.get('tok', null); // {access, refresh, exp}
+
+const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const randStr = n => b64url(crypto.getRandomValues(new Uint8Array(n))).slice(0, n);
+
+async function login(){
+  const verifier = randStr(64), state = randStr(16);
+  const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+  store.set('pkce', { verifier, state });
+  const q = new URLSearchParams({ response_type:'code', client_id:clientId, scope:SCOPES, redirect_uri:REDIRECT, state, code_challenge_method:'S256', code_challenge:challenge });
+  location.href = 'https://accounts.spotify.com/authorize?' + q;
+}
+async function tokenReq(body){
+  const r = await fetch('https://accounts.spotify.com/api/token', { method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:new URLSearchParams({ client_id:clientId, ...body }) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error_description || j.error || 'Token request failed');
+  tok = { access:j.access_token, refresh:j.refresh_token || tok?.refresh, exp:Date.now() + (j.expires_in - 60) * 1000 };
+  store.set('tok', tok);
+}
+async function handleRedirect(){
+  const p = new URLSearchParams(location.search);
+  if (!p.has('code') && !p.has('error')) return;
+  history.replaceState(null, '', REDIRECT);
+  if (p.get('error')) throw new Error('Spotify said: ' + p.get('error'));
+  const pk = store.get('pkce', null); store.del('pkce');
+  if (!pk || pk.state !== p.get('state')) throw new Error('Login state mismatch — try again.');
+  await tokenReq({ grant_type:'authorization_code', code:p.get('code'), redirect_uri:REDIRECT, code_verifier:pk.verifier });
+}
+async function access(){
+  if (!tok) throw new Error('Not logged in');
+  if (Date.now() > tok.exp) await tokenReq({ grant_type:'refresh_token', refresh_token:tok.refresh });
+  return tok.access;
+}
+function logout(){ store.del('tok'); tok = null; try{ player?.disconnect(); }catch{} location.replace(REDIRECT); }
+
+async function api(path, opts = {}){
+  const url = path.startsWith('http') ? path : API + path;
+  for (let attempt = 0; attempt < 3; attempt++){
+    const r = await fetch(url, { ...opts, headers:{ Authorization:'Bearer ' + await access(), ...(opts.body ? {'Content-Type':'application/json'} : {}) } });
+    if (r.status === 429){ await sleep((+r.headers.get('Retry-After') || 2) * 1000); continue; }
+    if (r.status === 401 && attempt === 0){ tok.exp = 0; continue; }
+    if (r.status === 204 || r.status === 202) return null;
+    const txt = await r.text(); let j = null; try{ j = txt ? JSON.parse(txt) : null; }catch{}
+    if (!r.ok){ const e = new Error(j?.error?.message || `Spotify error ${r.status}`); e.status = r.status; e.reason = j?.error?.reason; throw e; }
+    return j;
+  }
+  throw new Error('Spotify is rate-limiting — wait a moment.');
+}
+async function pageAll(url, max = 2000){
+  const out = [];
+  while (url && out.length < max){ const j = await api(url); out.push(...(j.items || [])); url = j.next; }
+  return out;
+}
+
+/* ================= playback ================= */
+let player = null, sdkDevice = null, mode = null, connectDevice = null;
+let vol = store.get('vol', 70) / 100;
+let lastState = null; const stateWaiters = [];
+
+function loadSDK(){
+  return new Promise((resolve) => {
+    let done = false; const finish = ok => { if (!done){ done = true; resolve(ok); } };
+    window.onSpotifyWebPlaybackSDKReady = () => {
+      player = new Spotify.Player({ name:'Earworm', getOAuthToken: cb => access().then(cb), volume:vol });
+      player.addListener('ready', ({ device_id }) => { sdkDevice = device_id; finish(true); });
+      player.addListener('not_ready', () => {});
+      player.addListener('initialization_error', ({ message }) => { console.warn('SDK init', message); finish(false); });
+      player.addListener('authentication_error', ({ message }) => { console.warn('SDK auth', message); finish(false); });
+      player.addListener('account_error', () => { $('gameErr').textContent = 'Spotify Premium is required for in-browser playback.'; finish(false); });
+      player.addListener('playback_error', ({ message }) => console.warn('SDK playback', message));
+      player.addListener('player_state_changed', s => { lastState = s; while (stateWaiters.length) stateWaiters.shift()(s); });
+      player.connect().then(ok => { if (!ok) finish(false); });
+    };
+    const s = document.createElement('script'); s.src = 'https://sdk.scdn.co/spotify-player.js'; s.onerror = () => finish(false);
+    document.head.appendChild(s);
+    setTimeout(() => finish(false), 12000);
+  });
+}
+function waitState(pred, ms = 3000){
+  return new Promise(res => {
+    if (lastState && pred(lastState)) return res(lastState);
+    const t = setTimeout(() => { const i = stateWaiters.indexOf(f); if (i >= 0) stateWaiters.splice(i, 1); res(null); }, ms);
+    const f = s => { if (pred(s)){ clearTimeout(t); res(s); } else stateWaiters.push(f); };
+    stateWaiters.push(f);
+  });
+}
+
+const Audio = {
+  uri:null, start:0, timer:null, playing:false, token:0,
+  async load(uri, start){
+    this.stop(); this.uri = uri; this.start = start; this.ready = null;
+    if (mode !== 'sdk') return; // connect mode starts fresh each play
+    // prime the SDK silently so the first snippet starts instantly
+    this.ready = (async () => {
+      await player.setVolume(0.0001);
+      await api(`/me/player/play?device_id=${sdkDevice}`, { method:'PUT', body:JSON.stringify({ uris:[uri], position_ms:start }) });
+      await waitState(s => !s.paused && s.track_window?.current_track?.uri === uri, 5000);
+      await player.pause(); await player.seek(start); await player.setVolume(vol);
+    })().catch(e => { $('gameErr').textContent = e.message; });
+  },
+  async play(ms, onStart, onEnd){
+    this.stop(); const my = ++this.token;
+    try{
+      if (mode === 'sdk'){
+        await this.ready;
+        await player.seek(this.start); await player.setVolume(vol);
+        await player.resume();
+        await waitState(s => !s.paused, 1500);
+      } else {
+        await api(`/me/player/play?device_id=${connectDevice}`, { method:'PUT', body:JSON.stringify({ uris:[this.uri], position_ms:this.start }) });
+      }
+    }catch(e){ $('gameErr').textContent = e.status === 404 ? 'Playback device went away — pick it again in Settings.' : e.message; onEnd?.(); return; }
+    if (my !== this.token) return;
+    this.playing = true; onStart?.();
+    if (ms == null) return; // free play (reveal)
+    this.timer = setTimeout(() => { this.stop(); onEnd?.(); }, ms);
+  },
+  stop(){
+    clearTimeout(this.timer); this.token++;
+    if (!this.playing) return; this.playing = false;
+    if (mode === 'sdk'){ player.pause().then(() => player.seek(this.start)).catch(()=>{}); }
+    else api(`/me/player/pause?device_id=${connectDevice}`, { method:'PUT' }).catch(()=>{});
+  }
+};
+
+async function pickDevice(){
+  $('mdDevices').classList.remove('hide');
+  $('devList').innerHTML = '<div class="muted small">Looking for devices…</div>';
+  try{
+    const j = await api('/me/player/devices');
+    const devs = (j?.devices || []).filter(d => !d.is_restricted);
+    $('devList').innerHTML = devs.length ? devs.map(d => `<button class="btn sec" data-dev="${esc(d.id)}">${esc(d.name)} <span class="muted small">${esc(d.type)}</span></button>`).join('')
+      : '<div class="muted small">No devices found. Open Spotify on your phone or computer, play anything for a second, then tap Refresh.</div>';
+    if (sdkDevice) $('devList').insertAdjacentHTML('afterbegin', `<button class="btn sec" data-dev="__sdk">This browser</button>`);
+  }catch(e){ $('devList').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+$('devList').addEventListener('click', e => {
+  const b = e.target.closest('[data-dev]'); if (!b) return;
+  if (b.dataset.dev === '__sdk'){ mode = 'sdk'; } else { mode = 'connect'; connectDevice = b.dataset.dev; }
+  $('pbInfo').textContent = mode === 'sdk' ? 'This browser' : b.textContent.trim();
+  $('mdDevices').classList.add('hide');
+  if (game.answer && !game.over) Audio.load(game.answer.uri, game.start);
+  updatePlayBtn();
+});
+$('bDevRefresh').onclick = pickDevice;
+$('bDevices').onclick = () => { $('mdSettings').classList.add('hide'); pickDevice(); };
+
+/* ================= playlists ================= */
+let me = null, playlist = null, tracks = [];
+
+async function showPicker(){
+  loading('Loading your playlists…');
+  const items = await pageAll('/me/playlists?limit=50', 500);
+  const liked = { id:'__liked', name:'Liked Songs', images:[], total:null };
+  const list = [liked, ...items.filter(Boolean).map(p => ({ id:p.id, name:p.name, images:p.images || [], total:(p.items || p.tracks)?.total }))];
+  $('hello').textContent = me ? `Signed in as ${me.display_name || me.id}` : '';
+  $('plGrid').innerHTML = list.map(p => `<button class="pl" data-id="${esc(p.id)}">
+    <div class="art">${p.id === '__liked' ? '♥' : p.images[0] ? `<img src="${esc(p.images[0].url)}" alt="" loading="lazy">` : '♪'}</div>
+    <b>${esc(p.name)}</b><span>${p.total != null ? esc(p.total) + ' songs' : '&nbsp;'}</span></button>`).join('');
+  $('plGrid').querySelectorAll('.pl').forEach((b, i) => b.onclick = () => openPlaylist(list[i]));
+  show('vPick');
+}
+
+async function openPlaylist(p){
+  $('pickErr').textContent = '';
+  loading(`Loading “${p.name}”…`);
+  try{
+    let raw;
+    if (p.id === '__liked') raw = (await pageAll('/me/tracks?limit=50', 3000)).map(x => x.track);
+    else raw = (await pageAll(`/playlists/${p.id}/items?limit=50&additional_types=track`, 3000)).map(x => x.item || x.track);
+    const seen = new Set();
+    tracks = raw.filter(t => t && t.type === 'track' && t.id && !t.is_local).filter(t => {
+      const k = norm(t.name) + '|' + norm(t.artists?.[0]?.name); if (seen.has(k)) return false; seen.add(k); return true;
+    }).map(t => ({ id:t.id, uri:t.uri, name:t.name, artists:t.artists.map(a => a.name), aid:t.artists[0]?.id, img:(t.album?.images?.[1] || t.album?.images?.[0])?.url || '', imgS:t.album?.images?.at(-1)?.url || '', dur:t.duration_ms, k:norm(t.name) + ' ' + norm(t.artists.map(a => a.name).join(' ')) }));
+    if (tracks.length < 5) throw new Error(raw.length ? 'This playlist needs at least 5 playable songs.' : "Spotify didn't return this playlist's songs. You can only read playlists you own, collaborate on, or that are public.");
+    tracks.sort((a, b) => a.id < b.id ? -1 : 1); // stable order for daily seeding
+    playlist = { id:p.id, name:p.name, img:p.images?.[0]?.url || '' };
+    store.set('lastPl', { id:p.id, name:p.name, images:p.images || [] });
+    $('cName').textContent = p.name; $('cImg').src = playlist.img || ''; $('cImg').classList.toggle('hide', !playlist.img);
+    show('vGame'); newRound();
+  }catch(e){ show('vPick'); if (!$('plGrid').children.length) await showPicker().catch(()=>{}); $('pickErr').textContent = e.message; }
+}
+$('bPlUrl').onclick = async () => {
+  const m = $('plUrl').value.match(/playlist[\/:]([A-Za-z0-9]{22})/) || $('plUrl').value.match(/^([A-Za-z0-9]{22})$/);
+  if (!m){ $('pickErr').textContent = "That doesn't look like a Spotify playlist link."; return; }
+  try{ const p = await api(`/playlists/${m[1]}?fields=id,name,images`); openPlaylist(p); }
+  catch(e){ $('pickErr').textContent = e.status === 404 || e.status === 403 ? "Can't open that playlist — Spotify only lets this app read playlists that are yours, collaborative, or public." : e.message; }
+};
+$('bChange').onclick = () => { Audio.stop(); showPicker().catch(err); };
+
+/* ================= game ================= */
+let gmode = store.get('mode', 'daily');
+let startMode = store.get('start', 'zero');
+const game = { answer:null, start:0, rows:[], stage:0, over:false, won:false, sel:null, key:'' };
+
+function pickAnswer(){
+  if (gmode === 'daily'){
+    const idx = hash(today() + '|' + playlist.id) % tracks.length;
+    return { t:tracks[idx], key:`daily|${playlist.id}|${today()}` };
+  }
+  const recent = store.get('recent_' + playlist.id, []);
+  const pool = tracks.filter(t => !recent.includes(t.id));
+  const t = (pool.length ? pool : tracks)[Math.floor(Math.random() * (pool.length || tracks.length))];
+  store.set('recent_' + playlist.id, [t.id, ...recent].slice(0, Math.min(50, Math.floor(tracks.length / 2))));
+  return { t, key:'' };
+}
+function startOffset(t, seed){
+  if (startMode === 'zero') return 0;
+  const max = Math.max(0, t.dur - 45000); const r = seed != null ? (hash(seed) % 1000) / 1000 : Math.random();
+  return Math.floor(15000 + r * max * 0.85);
+}
+
+function newRound(){
+  Audio.stop();
+  $('gameErr').textContent = '';
+  const { t, key } = pickAnswer();
+  Object.assign(game, { answer:t, rows:[], stage:0, over:false, won:false, sel:null, key });
+  game.start = startOffset(t, key ? key + startMode : null);
+  if (key){ const saved = store.get('res_' + key, null); if (saved){ Object.assign(game, saved, { answer:t, key }); game.over = true; } }
+  $('mDaily').classList.toggle('on', gmode === 'daily'); $('mInf').classList.toggle('on', gmode !== 'daily');
+  $('gIn').value = ''; hideSugs(); $('bSubmit').disabled = true;
+  if (!game.over) Audio.load(t.uri, game.start);
+  render();
+}
+
+function render(){
+  // rows
+  $('rows').innerHTML = STAGES.map((_, i) => {
+    const r = game.rows[i];
+    if (!r) return `<div class="row ${i === game.stage && !game.over ? 'cur' : ''}"><span class="mk"></span><span class="t muted">${i === game.stage && !game.over ? '' : ''}</span></div>`;
+    const tag = r.type === 'skip' ? 'Skipped' : r.type === 'half' ? 'Right artist' : r.type === 'ok' ? 'Correct' : '';
+    return `<div class="row ${r.type}"><span class="mk"></span><span class="t">${esc(r.text)}</span><span class="tag">${tag}</span></div>`;
+  }).join('');
+  // meter
+  const lim = game.over ? STAGES.length - 1 : game.stage;
+  $('meter').innerHTML = STAGES.map((_, i) => `<div class="${i <= lim ? 'open' : ''}"><i id="fill${i}"></i></div>`).join('');
+  $('mlabels').innerHTML = STAGES.map((s, i) => `<span class="${i === game.stage && !game.over ? 'on' : ''}">${fmt(s)}</span>`).join('');
+  $('tMax').textContent = fmt(STAGES[Math.min(game.stage, STAGES.length - 1)]);
+  $('tNow').textContent = '0.0s';
+  const next = STAGES[game.stage + 1];
+  $('bSkip').textContent = next ? `Skip (+${fmt(next - STAGES[game.stage])})` : 'Give up';
+  $('playArea').classList.toggle('hide', game.over);
+  $('resArea').classList.toggle('hide', !game.over);
+  if (game.over) renderResult();
+  updatePlayBtn();
+}
+function updatePlayBtn(){ $('bPlay').disabled = !mode; if (!mode) $('gameErr').textContent ||= 'No playback device yet — open Settings › Playback.'; }
+
+let raf = 0;
+function animate(ms){
+  cancelAnimationFrame(raf);
+  const t0 = performance.now();
+  const step = () => {
+    const el = performance.now() - t0, p = Math.min(1, el / ms);
+    for (let i = 0; i <= game.stage; i++){
+      const a = i ? STAGES[i - 1] : 0, b = STAGES[i];
+      const f = Math.max(0, Math.min(1, (el - a) / (b - a)));
+      const n = $('fill' + i); if (n) n.style.width = (f * 100) + '%';
+    }
+    $('tNow').textContent = (Math.min(el, ms) / 1000).toFixed(1) + 's';
+    if (p < 1) raf = requestAnimationFrame(step);
+  };
+  raf = requestAnimationFrame(step);
+}
+function resetFill(){ cancelAnimationFrame(raf); STAGES.forEach((_, i) => { const n = $('fill' + i); if (n) n.style.width = '0'; }); $('tNow').textContent = '0.0s'; }
+
+const PLAY_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>';
+const STOP_ICON = '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
+$('bPlay').onclick = () => {
+  if (Audio.playing){ Audio.stop(); resetFill(); $('bPlay').innerHTML = PLAY_ICON; return; }
+  try{ player?.activateElement?.(); }catch{}
+  const ms = STAGES[game.stage];
+  $('bPlay').innerHTML = STOP_ICON;
+  Audio.play(ms, () => animate(ms), () => { $('bPlay').innerHTML = PLAY_ICON; setTimeout(resetFill, 350); });
+};
+
+function advance(row){
+  Audio.stop(); resetFill(); $('bPlay').innerHTML = PLAY_ICON;
+  game.rows.push(row);
+  if (row.type === 'ok'){ finish(true); return; }
+  if (game.rows.length >= STAGES.length){ finish(false); return; }
+  game.stage++; render();
+}
+$('bSkip').onclick = () => advance({ type:'skip', text:'Skipped' });
+$('bSubmit').onclick = submit;
+function submit(){
+  const g = game.sel; if (!g) return;
+  const a = game.answer;
+  const ok = g.id === a.id || (norm(g.name) === norm(a.name) && norm(g.artists[0]) === norm(a.artists[0]));
+  const half = !ok && g.artists.some(x => a.artists.map(norm).includes(norm(x)));
+  advance({ type: ok ? 'ok' : half ? 'half' : 'wrong', text:`${g.name} — ${g.artists.join(', ')}` });
+  $('gIn').value = ''; game.sel = null; $('bSubmit').disabled = true;
+}
+
+function finish(won){
+  game.over = true; game.won = won;
+  if (game.key) store.set('res_' + game.key, { rows:game.rows, stage:game.stage, won });
+  const sk = 'stats_' + gmode, s = store.get(sk, { played:0, wins:0, streak:0, best:0, dist:[0,0,0,0,0,0,0] });
+  s.played++; if (won){ s.wins++; s.streak++; s.best = Math.max(s.best, s.streak); s.dist[game.rows.length - 1]++; } else { s.streak = 0; s.dist[6]++; }
+  store.set(sk, s);
+  render();
+}
+const squares = () => STAGES.map((_, i) => { const r = game.rows[i]; return !r ? '⬜' : r.type === 'ok' ? '🟩' : r.type === 'half' ? '🟨' : r.type === 'skip' ? '⬛' : '🟥'; }).join('');
+function renderResult(){
+  const a = game.answer;
+  $('verdict').className = 'verdict ' + (game.won ? 'win' : 'lose');
+  $('verdict').textContent = game.won ? `Got it in ${fmt(STAGES[game.rows.length - 1])}` : 'Out of guesses';
+  $('rImg').src = a.img; $('rTitle').textContent = a.name; $('rArtist').textContent = a.artists.join(', ');
+  $('rSq').textContent = squares();
+  $('bNext').classList.toggle('hide', gmode === 'daily');
+  $('nextDaily').textContent = gmode === 'daily' ? 'New daily song at midnight. Switch to Unlimited to keep playing.' : '';
+  $('bListen').textContent = '▶ Listen';
+}
+$('bListen').onclick = async () => {
+  if (Audio.playing){ Audio.stop(); $('bListen').textContent = '▶ Listen'; return; }
+  try{ player?.activateElement?.(); }catch{}
+  if (mode === 'sdk' && !Audio.ready) Audio.load(game.answer.uri, game.start);
+  $('bListen').textContent = '■ Stop';
+  Audio.play(null);
+};
+$('bNext').onclick = newRound;
+$('bShare').onclick = async () => {
+  const label = gmode === 'daily' ? `Daily ${today()}` : 'Unlimited';
+  const txt = `Earworm · ${playlist.name} · ${label}\n${squares()} ${game.won ? fmt(STAGES[game.rows.length - 1]) : 'X'}`;
+  try{ if (navigator.share) await navigator.share({ text:txt }); else { await navigator.clipboard.writeText(txt); toast('Copied to clipboard'); } }
+  catch{ try{ await navigator.clipboard.writeText(txt); toast('Copied to clipboard'); }catch{ toast('Could not copy'); } }
+};
+$('mDaily').onclick = () => { gmode = 'daily'; store.set('mode', gmode); newRound(); };
+$('mInf').onclick = () => { gmode = 'inf'; store.set('mode', gmode); newRound(); };
+
+/* ---- autocomplete ---- */
+let sugList = [], hl = 0;
+function hideSugs(){ $('sugs').classList.add('hide'); sugList = []; }
+$('gIn').addEventListener('input', () => {
+  game.sel = null; $('bSubmit').disabled = true;
+  const q = norm($('gIn').value); if (q.length < 2) return hideSugs();
+  const words = q.split(' ');
+  sugList = tracks.filter(t => words.every(w => t.k.includes(w)))
+    .sort((a, b) => (norm(b.name).startsWith(q) - norm(a.name).startsWith(q)) || a.name.localeCompare(b.name)).slice(0, 8);
+  hl = 0; drawSugs();
+});
+function drawSugs(){
+  if (!sugList.length){ $('sugs').innerHTML = '<div class="sug muted small">No match in this playlist</div>'; $('sugs').classList.remove('hide'); return; }
+  $('sugs').innerHTML = sugList.map((t, i) => `<button class="sug ${i === hl ? 'hl' : ''}" data-i="${i}" role="option"><img src="${esc(t.imgS)}" alt=""><div><b>${esc(t.name)}</b><span>${esc(t.artists.join(', '))}</span></div></button>`).join('');
+  $('sugs').classList.remove('hide');
+}
+function choose(t){ game.sel = t; $('gIn').value = `${t.name} — ${t.artists.join(', ')}`; $('bSubmit').disabled = false; hideSugs(); }
+$('sugs').addEventListener('mousedown', e => { const b = e.target.closest('[data-i]'); if (b){ e.preventDefault(); choose(sugList[+b.dataset.i]); } });
+$('gIn').addEventListener('keydown', e => {
+  if (!$('sugs').classList.contains('hide') && sugList.length){
+    if (e.key === 'ArrowDown'){ hl = (hl + 1) % sugList.length; drawSugs(); e.preventDefault(); }
+    else if (e.key === 'ArrowUp'){ hl = (hl - 1 + sugList.length) % sugList.length; drawSugs(); e.preventDefault(); }
+    else if (e.key === 'Enter'){ choose(sugList[hl]); e.preventDefault(); }
+    else if (e.key === 'Escape') hideSugs();
+  } else if (e.key === 'Enter' && game.sel){ submit(); e.preventDefault(); }
+});
+$('gIn').addEventListener('blur', () => setTimeout(hideSugs, 150));
+
+/* ================= modals & settings ================= */
+document.querySelectorAll('.modal').forEach(m => m.addEventListener('click', e => { if (e.target === m || e.target.closest('[data-close]')) m.classList.add('hide'); }));
+$('bStats').onclick = () => {
+  const s = store.get('stats_' + gmode, { played:0, wins:0, streak:0, best:0, dist:[0,0,0,0,0,0,0] });
+  $('statsMode').textContent = gmode === 'daily' ? 'Daily mode' : 'Unlimited mode';
+  $('statsBox').innerHTML = [[s.played,'Played'],[s.played ? Math.round(s.wins / s.played * 100) + '%' : '–','Win %'],[s.streak,'Streak'],[s.best,'Best']].map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
+  const mx = Math.max(1, ...s.dist);
+  $('distBox').innerHTML = s.dist.map((n, i) => `<div><span style="width:44px">${i < 6 ? fmt(STAGES[i]) : 'X'}</span><i style="width:${Math.max(8, n / mx * 100)}%">${n}</i></div>`).join('');
+  $('mdStats').classList.remove('hide');
+};
+$('bSettings').onclick = () => { $('mdSettings').classList.remove('hide'); };
+function setStartUI(){ $('sStart0').classList.toggle('on', startMode === 'zero'); $('sStartR').classList.toggle('on', startMode !== 'zero'); }
+$('sStart0').onclick = () => { startMode = 'zero'; store.set('start', startMode); setStartUI(); if (!game.rows.length && game.answer) newRound(); };
+$('sStartR').onclick = () => { startMode = 'rand'; store.set('start', startMode); setStartUI(); if (!game.rows.length && game.answer) newRound(); };
+$('sVol').value = Math.round(vol * 100);
+$('sVol').oninput = e => { vol = e.target.value / 100; store.set('vol', +e.target.value); if (mode === 'sdk' && Audio.playing) player.setVolume(vol); };
+$('bLogout').onclick = logout;
+
+/* ================= boot ================= */
+function err(e){ console.error(e); $('loginErr').textContent = e.message; show('vLogin'); }
+$('redir').textContent = REDIRECT;
+$('bSaveCid').onclick = () => { const v = $('cid').value.trim(); if (!/^[a-f0-9]{32}$/i.test(v)){ toast('Client IDs are 32 hex characters'); return; } clientId = v; store.set('cid', v); show('vLogin'); };
+$('bResetCid').onclick = () => { store.del('cid'); clientId = ''; $('cid').value = ''; show('vSetup'); };
+$('bLogin').onclick = () => login().catch(err);
+setStartUI();
+
+(async () => {
+  if (!clientId){ show('vSetup'); return; }
+  try{ await handleRedirect(); }catch(e){ return err(e); }
+  if (!tok){ show('vLogin'); return; }
+  try{
+    loading('Connecting to Spotify…');
+    me = await api('/me');
+    $('acct').textContent = `${me.display_name || me.id} · ${me.product || 'unknown plan'}`;
+    $('bStats').classList.remove('hide'); $('bSettings').classList.remove('hide');
+    loadSDK().then(ok => {
+      if (ok){ mode = 'sdk'; $('pbInfo').textContent = 'This browser'; }
+      else { $('pbInfo').textContent = 'Not set'; if (!mode) pickDevice(); }
+      if (game.answer && !game.over) Audio.load(game.answer.uri, game.start);
+      if (mode) $('gameErr').textContent = '';
+      updatePlayBtn();
+    });
+    const last = store.get('lastPl', null);
+    if (last) await openPlaylist(last); else await showPicker();
+  }catch(e){
+    if (e.status === 403) e.message = "Spotify refused access. Make sure your Spotify email is added under User Management in the developer dashboard.";
+    store.del('tok'); tok = null; err(e);
+  }
+})();
+}
+</script>
+</body>
+</html>
